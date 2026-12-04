@@ -1,6 +1,6 @@
 # Omic2Vec survival fusion
 
-Two CPU-runnable elastic-net Cox models for collection-relative overall survival in CPTAC. Both fuse clinical history, frozen proteomics OmicsFM, and frozen OmicsFM applied to parent-gene phosphosite medians. One adds pathological stage and histologic grade.
+Two elastic net Cox models for collection-relative overall survival in CPTAC. Both fuse clinical history, frozen proteomics OmicsFM, and frozen OmicsFM applied to parent-gene phosphosite medians. One adds pathological stage and histologic grade.
 
 | Model | Macro within-cancer Harrell C |
 |---|---:|
