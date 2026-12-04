@@ -9,3 +9,6 @@ __pycache__/
 *.joblib
 *.ckpt
 *.pkl
+/medrag/
+/explanation.json
+/explanation_with_evidence.json

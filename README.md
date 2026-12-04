@@ -19,6 +19,10 @@ The six holdouts comprise 620 patients and 187 deaths. Each target cancer is hel
 | `fusion/model.py` | Standardize the blocks and fit CoxNet |
 | `fusion/evaluate.py` | Tune, fit, and score both panels across cancer holdouts |
 | `fusion/predict.py` | Score a cached case and report contributions by clinical field and modality |
+| `fusion/omicsfm.py` | Recreate the frozen rank tokens and load the local encoder |
+| `fusion/integrated_gradients.py` | Compute signed molecular attributions across frozen contexts |
+| `fusion/explain.py` | Verify saved scores and package both panels as JSON |
+| `fusion/retrieve_fusion_evidence.py` | Add literature snippets from a provisioned MedRAG index |
 | `data/cache/` | Local clinical CSV, patient manifests, and frozen contexts |
 | `data/generated_embeddings/` | Local fitted artifacts and evaluation outputs |
 
@@ -41,4 +45,27 @@ python -m fusion.predict \
   --cancer luad --patient YOUR_CACHED_PATIENT_ID
 ```
 
-The output is a Cox log-risk score and additive contributions relative to the training-standardized design. The original research checkout contains the separate token-level integrated-gradients and MedRAG prototype.
+The output is a Cox log-risk score and additive contributions relative to the training-standardized design.
+
+## Molecular integrated gradients and explanation JSON
+
+Install the optional PyTorch dependency listed in `requirements-explain.txt` in the same environment. Import the checkpoint, architecture, gene mapping, and row-aligned molecular matrices from the original checkout into the existing local cache.
+
+```bash
+python -m fusion.setup_data --source /path/to/omic2vec_survival --attribution-only
+python -m fusion.explain --fits data/generated_embeddings/reproduction \
+  --cancer luad --patient YOUR_CACHED_PATIENT_ID --output explanation.json
+```
+
+The packager explains both fitted panels for the selected case. It verifies the Cox scores and frozen context embeddings against saved outputs. Molecular contributions use integrated gradients on rank-bin embeddings with a bin-5 baseline and fixed token identities. The output reports completeness residuals and emits gene rankings only when completeness passes. Phosphoproteomics ranks are attributed to parent genes. The original patient ID and observed survival outcome are excluded from the packet.
+
+The [example packet](examples/explanation.json) contains synthetic values. Put generated case packets in an ignored local output directory when using a custom filename.
+
+With an existing repository-local MedRAG installation and PubMed BM25 index, add literature snippets in a separate step.
+
+```bash
+python -m fusion.retrieve_fusion_evidence --packet explanation.json \
+  --medrag-src medrag/src --corpus-dir medrag/corpus --output explanation_with_evidence.json
+```
+
+The packet includes query IDs and instructions for an LLM to cite evidence and distinguish a model contribution from a biological claim.

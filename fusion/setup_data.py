@@ -23,34 +23,52 @@ INPUTS = {
     'phosphoproteomics/manifest.json': f'{PHOSPHO}/manifest.json',
 }
 
+BENCHMARK = 'data/benchmark_cache/phase0c_v1'
+OMICSFM = 'research_agent_results/omicsfm_initial_v1'
+ATTRIBUTION_INPUTS = {
+    'architecture.py': f'{OMICSFM}/reference/architecture.py',
+    'best_model.ckpt': f'{OMICSFM}/reference/best_model.ckpt',
+    'gene_mapping.csv': f'{OMICSFM}/gene_mapping.csv',
+    **{f'{modality}{suffix}': f'{BENCHMARK}/{modality}{suffix}'
+       for modality in ('proteomics', 'phosphoproteomics')
+       for suffix in ('.npy', '_keys.csv', '_features.json')},
+}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--cache', type=Path, default=Path('data/cache'))
+    parser.add_argument('--attribution-only', action='store_true',
+                        help='Add integrated-gradients inputs to an existing cache')
     args = parser.parse_args()
     block_pdac_paths(args.source / 'data')
-    for original in INPUTS.values():
+    inputs = ATTRIBUTION_INPUTS if args.attribution_only else INPUTS
+    destination = args.cache / 'attribution' if args.attribution_only else args.cache
+    if args.attribution_only and not (args.cache / 'manifest.json').is_file():
+        parser.error('Set up the base cache before adding attribution inputs')
+    for original in inputs.values():
         if not (args.source / original).is_file():
             parser.error(f'Missing source artifact {original}')
-    if args.cache.exists():
-        parser.error(f'Cache already exists: {args.cache}')
-    args.cache.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=args.cache.parent) as scratch:
+    if destination.exists():
+        parser.error(f'Cache already exists: {destination}')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as scratch:
         staging = Path(scratch) / 'cache'
         staging.mkdir()
         manifest = {}
-        for relative, original in INPUTS.items():
+        for relative, original in inputs.items():
             target = staging / relative
             target.parent.mkdir(exist_ok=True)
             copyfile(args.source / original, target)
             with target.open('rb') as stream:
                 manifest[relative] = dict(source=original, sha256=hashlib.file_digest(stream, 'sha256').hexdigest())
-        labels, *_ = load_cache(staging)
-        features(labels, staging / 'clinical.csv')
-        load_grade(labels, staging / 'clinical.csv')
+        if not args.attribution_only:
+            labels, *_ = load_cache(staging)
+            features(labels, staging / 'clinical.csv')
+            load_grade(labels, staging / 'clinical.csv')
         (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
-        staging.rename(args.cache)
+        staging.rename(destination)
 
 
 if __name__ == '__main__':
